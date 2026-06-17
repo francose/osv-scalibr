@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/google/osv-scalibr/enricher"
+	"github.com/google/osv-scalibr/enricher/vulnmatch/internal/osv"
 	"github.com/google/osv-scalibr/extractor"
 	"github.com/google/osv-scalibr/inventory"
 	"github.com/google/osv-scalibr/inventory/vex"
@@ -229,23 +230,36 @@ func (e *Enricher) makeVulnerabilitiesRequest(ctx context.Context, vulnIDs []str
 }
 
 func pkgToQuery(pkg *extractor.Package) *osvapipb.Query {
-	if pkg.Name != "" && !pkg.Ecosystem().IsEmpty() && pkg.Version != "" {
-		// TODO(#1222): Ecosystems could return ecosystems
+	name := osv.Name(pkg)
+	eco := osv.Ecosystem(pkg)
+	version := osv.Version(pkg)
+	commit := osv.Commit(pkg)
+
+	// If the ecosystem is GIT, we prioritize commit queries.
+	if eco.String() == "GIT" && commit != "" {
 		return &osvapipb.Query{
-			Package: &osvpb.Package{
-				Name:      pkg.Name,
-				Ecosystem: pkg.Ecosystem().String(),
-			},
-			Param: &osvapipb.Query_Version{
-				Version: pkg.Version,
+			Param: &osvapipb.Query_Commit{
+				Commit: commit,
 			},
 		}
 	}
 
-	if pkg.SourceCode != nil && pkg.SourceCode.Commit != "" {
+	if name != "" && !eco.IsEmpty() && version != "" {
+		return &osvapipb.Query{
+			Package: &osvpb.Package{
+				Name:      name,
+				Ecosystem: eco.String(),
+			},
+			Param: &osvapipb.Query_Version{
+				Version: version,
+			},
+		}
+	}
+
+	if commit != "" {
 		return &osvapipb.Query{
 			Param: &osvapipb.Query_Commit{
-				Commit: pkg.SourceCode.Commit,
+				Commit: commit,
 			},
 		}
 	}
